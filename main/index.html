@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Book your movie tickets with Cinematic Theater - seamless, fast, and secure.">
+    <meta name="keywords" content="movie tickets, theater booking, cinema">
+    <meta name="author" content="Cinematic Theater">
+    <title>Cinematic Theater Booking</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="font-sans text-white">
+    <div class="container mx-auto px-4 py-12">
+        <header class="cinematic-header text-center mb-12">
+            <h1 class="text-5xl md:text-6xl font-extrabold text-[var(--primary)] tracking-tight">Cinematic Theater Booking</h1>
+            <p class="text-[var(--text-muted)] mt-3 text-lg md:text-xl max-w-2xl mx-auto">Immerse yourself in a world of cinematic magic. Book your tickets now!</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
+            <div class="bg-[var(--card-bg)] p-8 rounded-xl shadow-2xl lg:col-span-2">
+                <h2 class="text-3xl font-semibold mb-6 text-[var(--primary)]">Select Movie & Showtime</h2>
+                <div class="space-y-8">
+                    <div>
+                        <label for="movie" class="block text-sm font-medium text-[var(--text-muted)]">Movies Available</label>
+                        <select id="movie" class="mt-2 block w-full p-4 bg-gray-700 border border-gray-600 rounded-lg text-[var(--text-light)] focus:ring-2 focus:ring-[var(--primary)] transition duration-200" aria-label="Select a movie">
+                            <option value="1500">Avatar - ₦1500</option>
+                            <option value="1200">Aquaman - ₦1200</option>
+                            <option value="1300">Moana - ₦1300</option>
+                            <option value="1000">Gifted - ₦1000</option>
+                            <option value="1400">The Good Doctor - ₦1400</option>
+                            <option value="1100">Prison Break - ₦1100</option>
+                            <option value="1250">Now You See Me - ₦1250</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="show-date" class="block text-sm font-medium text-[var(--text-muted)]">Date</label>
+                        <select id="show-date" class="mt-2 block w-full p-4 bg-gray-700 border border-gray-600 rounded-lg text-[var(--text-light)] focus:ring-2 focus:ring-[var(--primary)] transition duration-200" aria-label="Select a date">
+                            <option value="" disabled selected>Select a Date</option>
+                            <option value="2025-07-06">6th July, 2025</option>
+                            <option value="2025-07-07">7th July, 2025</option>
+                            <option value="2025-07-08">7th July, 2025</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="show-time" class="block text-sm font-medium text-[var(--text-muted)]">Time</label>
+                        <select id="show-time" class="mt-2 block w-full p-4 bg-gray-700 border border-gray-600 rounded-lg text-[var(--text-light)] focus:ring-2 focus:ring-[var(--primary)] transition duration-200" aria-label="Select a showtime">
+                            <option value="" disabled selected>Select a Time</option>
+                            <option value="18:30">6:30pm - 7:45pm</option>
+                            <option value="08:30">8:30am - 9:45am</option>
+                            <option value="11:50">11:50am - 12:15pm</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-[var(--card-bg)] p-8 rounded-xl shadow-2xl">
+                <h2 class="text-3xl font-semibold mb-6 text-[var(--primary)]">Seat Status</h2>
+                <div class="flex flex-wrap items-center gap-8 mb-6">
+                    <div class="flex items-center">
+                        <div class="seat available" aria-label="Available seat"></div>
+                        <p class="ml-3 text-[var(--text-muted)]">Available</p>
+                    </div>
+                    <div class="flex items-center">
+                        <div class="seat selected" aria-label="Selected seat"></div>
+                        <p class="ml-3 text-[var(--text-muted)]">Selected</p>
+                    </div>
+                    <div class="flex items-center">
+                        <div class="seat reserved" aria-label="Reserved seat"></div>
+                        <p class="ml-3 text-[var(--text-muted)]">Reserved</p>
+                    </div>
+                    <div class="flex items-center">
+                        <div class="seat premium available" aria-label="Premium available seat"></div>
+                        <p class="ml-3 text-[var(--text-muted)]">Premium (Rows A & B)</p>
+                    </div>
+                </div>
+                <div>
+                    <h3 class="text-xl font-medium">Recent Bookings: <span id="booking-count">0</span></h3>
+                    <p class="text-[var(--text-muted)] text-sm">Total seats booked for this showtime</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="text-center mb-12">
+            <div class="screen" aria-label="Theater screen"></div>
+            <p class="text-[var(--text-muted)] mt-3">Main Screen</p>
+        </div>
+
+        <section class="seat-map bg-[var(--card-bg)] p-8 rounded-xl shadow-2xl" aria-label="Seat selection map">
+            <div class="grid grid-cols-12 gap-2 max-w-5xl mx-auto relative">
+                <div class="loading-spinner" id="seat-map-spinner"></div>
+            </div>
+            <div id="seat-announcer" aria-live="polite" class="sr-only"></div>
+        </section>
+
+        <div class="summary bg-[var(--card-bg)] p-8 rounded-xl shadow-2xl mt-12 text-center">
+            <div class="space-y-4 mb-6">
+                <p class="text-xl font-medium">Standard Seat Price: <span id="price-per-seat">0</span> NGN</p>
+                <p class="text-xl font-medium">Premium Seat Price: <span id="price-per-premium-seat">0</span> NGN</p>
+                <p class="text-xl font-medium">Seats Selected: <span id="count">0</span> (<span id="premium-count">0</span> Premium)</p>
+                <p class="text-xl font-medium">Total Payment: <span id="total">0</span> NGN</p>
+                <p class="text-xl font-medium">Time Until Show: <span id="showtime-countdown">Not selected</span></p>
+            </div>
+            <div class="flex justify-center gap-6">
+                <button id="back-button" class="bg-gray-600 text-[var(--text-light)] px-8 py-3 rounded-lg hover:bg-gray-500 transition duration-200" aria-label="Clear seat selection">Clear Selection</button>
+                <button id="reserve-button" class="bg-[var(--primary)] text-gray-900 px-8 py-3 rounded-lg hover:bg-[var(--primary-dark)] transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed" aria-label="Proceed to payment" disabled>Proceed to Payment</button>
+            </div>
+        </div>
+
+        <div class="booking-history bg-[var(--card-bg)] p-8 rounded-xl shadow-2xl mt-12">
+            <h2 class="text-3xl font-semibold mb-6 text-[var(--primary)]">Booking History</h2>
+            <div id="booking-history-list" class="space-y-4"></div>
+        </div>
+
+        <div id="payment-modal" class="modal" role="dialog" aria-labelledby="payment-modal-title" aria-modal="true">
+            <div class="modal-content">
+                <h2 id="payment-modal-title" class="text-3xl font-semibold mb-6 text-[var(--primary)]">Payment Summary</h2>
+                <div class="space-y-4 mb-6">
+                    <p>Movie: <span id="payment-movie" class="font-medium"></span></p>
+                    <p>Date: <span id="payment-date" class="font-medium"></span></p>
+                    <p>Time: <span id="payment-time" class="font-medium"></span></p>
+                    <p>Seats: <span id="payment-seats" class="font-medium"></span></p>
+                    <p>Premium Seats: <span id="payment-premium-seats" class="font-medium"></span></p>
+                    <p class="font-medium">Total: <span id="payment-total"></span> NGN</p>
+                </div>
+                <div class="space-y-6">
+                    <div>
+                        <label for="card-number" class="block text-sm font-medium text-[var(--text-muted)]">Card Number</label>
+                        <input type="text" id="card-number" class="mt-2 block w-full p-4 bg-gray-700 border border-gray-600 rounded-lg text-[var(--text-light)] focus:ring-2 focus:ring-[var(--primary)] transition duration-200" placeholder="1234 5678 9012 3456" maxlength="19" aria-describedby="card-number-error">
+                        <p id="card-number-error" class="error-message hidden">Please enter a valid 16-digit card number</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-6">
+                        <div>
+                            <label for="expiry-date" class="block text-sm font-medium text-[var(--text-muted)]">Expiry Date</label>
+                            <input type="text" id="expiry-date" class="mt-2 block w-full p-4 bg-gray-700 border border-gray-600 rounded-lg text-[var(--text-light)] focus:ring-2 focus:ring-[var(--primary)] transition duration-200" placeholder="MM/YY" maxlength="5" aria-describedby="expiry-date-error">
+                            <p id="expiry-date-error" class="error-message hidden">Please enter a valid expiry date (MM/YY)</p>
+                        </div>
+                        <div>
+                            <label for="cvv" class="block text-sm font-medium text-[var(--text-muted)]">CVV</label>
+                            <input type="text" id="cvv" class="mt-2 block w-full p-4 bg-gray-700 border border-gray-600 rounded-lg text-[var(--text-light)] focus:ring-2 focus:ring-[var(--primary)] transition duration-200" placeholder="123" maxlength="3" aria-describedby="cvv-error">
+                            <p id="cvv-error" class="error-message hidden">Please enter a valid 3-digit CVV</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-8 flex justify-end gap-6">
+                    <button id="cancel-payment" class="bg-gray-600 text-[var(--text-light)] px-8 py-3 rounded-lg hover:bg-gray-500 transition duration-200" aria-label="Cancel payment">Cancel</button>
+                    <button id="confirm-payment" class="bg-green-500 text-[var(--text-light)] px-8 py-3 rounded-lg hover:bg-green-400 transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed" aria-label="Confirm payment">Confirm Payment</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="receipt-modal" class="modal" role="dialog" aria-labelledby="receipt-modal-title" aria-modal="true">
+            <div class="modal-content">
+                <h2 id="receipt-modal-title" class="text-3xl font-semibold mb-6 text-[var(--primary)]">Booking Confirmed</h2>
+                <div class="space-y-4 mb-6">
+                    <p>Movie: <span id="receipt-movie" class="font-medium"></span></p>
+                    <p>Date: <span id="receipt-date" class="font-medium"></span></p>
+                    <p>Time: <span id="receipt-time" class="font-medium"></span></p>
+                    <p>Seats: <span id="receipt-seats" class="font-medium"></span></p>
+                    <p>Premium Seats: <span id="receipt-premium-seats" class="font-medium"></span></p>
+                    <p class="font-medium">Total: <span id="receipt-total"></span> NGN</p>
+                </div>
+                <p class="text-[var(--text-muted)]">Please download your receipt and bring it to the theater.</p>
+                <div class="mt-8 flex justify-end gap-6">
+                    <button id="close-receipt" class="bg-gray-600 text-[var(--text-light)] px-8 py-3 rounded-lg hover:bg-gray-500 transition duration-200" aria-label="Close receipt modal">Close</button>
+                    <button id="download-receipt" class="bg-[var(--primary)] text-gray-900 px-8 py-3 rounded-lg hover:bg-[var(--primary-dark)] transition duration-200" aria-label="Download receipt">Download Receipt</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="feedback-modal" class="modal" role="dialog" aria-labelledby="feedback-modal-title" aria-modal="true">
+            <div class="modal-content">
+                <h2 id="feedback-modal-title" class="text-3xl font-semibold mb-6 text-[var(--primary)]">We Value Your Feedback</h2>
+                <div class="space-y-6">
+                    <div>
+                        <label for="feedback-rating" class="block text-sm font-medium text-[var(--text-muted)]">Rating (1-5)</label>
+                        <input type="number" id="feedback-rating" min="1" max="5" class="mt-2 block w-full p-4 bg-gray-700 border border-gray-600 rounded-lg text-[var(--text-light)] focus:ring-2 focus:ring-[var(--primary)] transition duration-200" placeholder="Enter rating (1-5)" aria-describedby="feedback-rating-error">
+                        <p id="feedback-rating-error" class="error-message hidden">Please enter a rating between 1 and 5</p>
+                    </div>
+                    <div>
+                        <label for="feedback-comments" class="block text-sm font-medium text-[var(--text-muted)]">Comments</label>
+                        <textarea id="feedback-comments" class="mt-2 block w-full p-4 bg-gray-700 border border-gray-600 rounded-lg text-[var(--text-light)] focus:ring-2 focus:ring-[var(--primary)] transition duration-200" rows="4" placeholder="Share your experience"></textarea>
+                    </div>
+                </div>
+                <div class="mt-8 flex justify-end gap-6">
+                    <button id="skip-feedback" class="bg-gray-600 text-[var(--text-light)] px-8 py-3 rounded-lg hover:bg-gray-500 transition duration-200" aria-label="Skip feedback">Skip</button>
+                    <button id="submit-feedback" class="bg-green-500 text-[var(--text-light)] px-8 py-3 rounded-lg hover:bg-green-400 transition duration-200" aria-label="Submit feedback">Submit</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="success-toast" class="toast" role="alert" aria-live="assertive"></div>
+        <div id="error-toast" class="toast toast-error" role="alert" aria-live="assertive"></div>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>
