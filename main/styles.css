@@ -24,6 +24,9 @@ body {
     position: relative;
 }
 
+.seat-map .grid { overflow-x: auto; padding-bottom: 10px; }
+.seat-map .grid .seat-number { display: grid; min-height: 28px; place-items: center; color: var(--text-muted); font-size: 12px; }
+
 .seat.premium {
     border: 2px solid var(--primary);
 }
@@ -156,6 +159,8 @@ body {
 }
 
 .prototype-banner strong { color: var(--primary); white-space: nowrap; }
+.admin-preview-link { color: var(--primary); font-weight: 700; text-decoration: none; }
+.admin-preview-link:hover { text-decoration: underline; }
 .seat-map { overflow-x: auto; }
 .seat-map > .grid { min-width: 480px; }
 .modal-content { max-height: min(90dvh, 820px); overflow-y: auto; }

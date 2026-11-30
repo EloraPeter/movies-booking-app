@@ -14,11 +14,21 @@ function formatShowTime(value) {
         .format(new Date(`2000-01-01T${value}:00`));
 }
 
+function readCinemaWorkspace() {
+    try {
+        const platform = JSON.parse(localStorage.getItem('cinema-platform-prototype-v1') || 'null');
+        if (!Array.isArray(platform?.cinemas) || platform.cinemas.length === 0) return null;
+        const requested = new URLSearchParams(location.search).get('cinema');
+        return platform.cinemas.find(cinema => cinema.id === requested) || platform.cinemas[0];
+    } catch { return null; }
+}
+
 class TheaterBooking {
     constructor() {
         this.elements = {
             seatMap: document.querySelector('.seat-map .grid'),
             movieSelect: document.getElementById('movie'),
+            roomSelect: document.getElementById('viewing-room'),
             showDate: document.getElementById('show-date'),
             showTime: document.getElementById('show-time'),
             pricePerSeat: document.getElementById('price-per-seat'),
@@ -63,7 +73,15 @@ class TheaterBooking {
         this.selectedSeats = [];
         this.ticketPrice = 0;
         this.premiumPrice = 0;
-        this.bookings = JSON.parse(localStorage.getItem('bookings')) || [];
+        this.cinema = readCinemaWorkspace();
+        this.rooms = this.cinema?.rooms?.length ? this.cinema.rooms : [{ id: 'main', name: 'Main Screen', rows: 10, columns: 10, premiumRows: 2, standardPrice: 1500 }];
+        this.room = this.rooms[0];
+        this.bookingStorageKey = this.cinema ? `bookings:${this.cinema.id}` : 'bookings';
+        const savedBookings = localStorage.getItem(this.bookingStorageKey) ?? (this.cinema?.id === 'silverline' ? localStorage.getItem('bookings') : null);
+        this.bookings = JSON.parse(savedBookings || '[]');
+        if (this.cinema?.id === 'silverline' && !localStorage.getItem(this.bookingStorageKey) && this.bookings.length) {
+            localStorage.setItem(this.bookingStorageKey, JSON.stringify(this.bookings));
+        }
         this.feedbacks = JSON.parse(localStorage.getItem('feedbacks')) || [];
         this.lastBooking = null;
         this.countdownInterval = null;
@@ -72,9 +90,9 @@ class TheaterBooking {
     }
 
     init() {
+        this.applyCinemaWorkspace();
         this.populateShowDates();
-        this.ticketPrice = +this.elements.movieSelect.value || 1500;
-        this.premiumPrice = Math.round(this.ticketPrice * 1.2);
+        this.updatePrices();
         this.bindEvents();
         this.generateSeatMap();
         this.updateSummary();
@@ -83,7 +101,8 @@ class TheaterBooking {
     }
 
     bindEvents() {
-        this.elements.movieSelect.addEventListener('change', () => { this.clearSelection(); this.handleMovieChange(); });
+        this.elements.movieSelect.addEventListener('change', () => { this.clearSelection(); this.handleMovieChange(); this.populateShowTimes(); this.updateCountdown(); });
+        this.elements.roomSelect.addEventListener('change', () => { this.room = this.rooms.find(room => room.id === this.elements.roomSelect.value) || this.rooms[0]; document.querySelector('.screen + p')?.replaceChildren(document.createTextNode(this.room.name)); this.clearSelection(); this.updatePrices(); this.generateSeatMap(); this.populateShowTimes(); this.updateCountdown(); });
         this.elements.showDate.addEventListener('change', () => { this.clearSelection(); this.populateShowTimes(); this.generateSeatMap(); this.updateCountdown(); });
         this.elements.showTime.addEventListener('change', () => { this.clearSelection(); this.generateSeatMap(); this.updateCountdown(); });
         this.elements.seatMap.addEventListener('click', (e) => this.handleSeatClick(e));
@@ -96,6 +115,54 @@ class TheaterBooking {
         this.elements.downloadReceiptButton.addEventListener('click', () => this.downloadReceipt(this.lastBooking));
         this.elements.skipFeedback.addEventListener('click', () => this.hideFeedbackModal());
         this.elements.submitFeedback.addEventListener('click', () => this.submitFeedback());
+    }
+
+    applyCinemaWorkspace() {
+        if (!this.cinema) return;
+        const currency = this.cinema.currency || 'NGN';
+        const movieSelect = this.elements.movieSelect;
+        movieSelect.replaceChildren();
+        this.cinema.movies.forEach(movie => {
+            const option = document.createElement('option');
+            option.value = movie.id;
+            option.dataset.movieId = movie.id;
+            option.dataset.title = movie.title;
+            option.textContent = `${movie.title} · ${currency} ${Number(movie.price || 0).toLocaleString()}`;
+            movieSelect.appendChild(option);
+        });
+        const roomSelect = this.elements.roomSelect;
+        roomSelect.replaceChildren();
+        this.rooms.forEach(room => {
+            const option = document.createElement('option');
+            option.value = room.id;
+            option.textContent = room.name;
+            roomSelect.appendChild(option);
+        });
+        document.title = `${this.cinema.name} | Find your seat`;
+        document.querySelectorAll('.currency-code').forEach(node => { node.textContent = currency; });
+        const title = document.getElementById('cinema-title');
+        if (title) title.innerHTML = `${escapeHtml(this.cinema.name)}<br>Make it movie night.`;
+        if (this.cinema.accent) document.documentElement.style.setProperty('--primary', this.cinema.accent);
+        document.querySelector('.screen + p')?.replaceChildren(document.createTextNode(this.room.name));
+    }
+
+    selectedMovie() {
+        if (this.cinema) return this.cinema.movies.find(movie => movie.id === this.elements.movieSelect.value) || this.cinema.movies[0];
+        const label = this.elements.movieSelect.options[this.elements.movieSelect.selectedIndex]?.text || '';
+        return { title: label.split(' - ')[0], price: Number(this.elements.movieSelect.value) || 1500 };
+    }
+
+    selectedMovieName() { return this.selectedMovie()?.title || ''; }
+    isPremiumSeat(seatId) { return (seatId.charCodeAt(0) - 65) < Number(this.room?.premiumRows || 0); }
+    formatCurrency(amount) {
+        const currency = this.cinema?.currency || 'NGN';
+        try { return new Intl.NumberFormat('en-NG', { style: 'currency', currency }).format(amount).replace(currency, '').trim(); }
+        catch { return `${currency} ${Number(amount).toLocaleString()}`; }
+    }
+    updatePrices() {
+        const movie = this.selectedMovie();
+        this.ticketPrice = Number(movie?.price || this.room?.standardPrice || 1500);
+        this.premiumPrice = Math.max(this.ticketPrice, Number(this.room?.premiumPrice || Math.round(this.ticketPrice * 1.2)));
     }
 
     populateShowDates() {
@@ -114,11 +181,17 @@ class TheaterBooking {
     }
 
     populateShowTimes(selectedTime = '') {
-        const options = [
+        let options = [
             ['08:30', '8:30 am'], ['11:50', '11:50 am'], ['14:30', '2:30 pm'], ['18:30', '6:30 pm'], ['21:15', '9:15 pm']
         ];
+        if (this.cinema?.screenings?.length) {
+            const selectedMovieId = this.selectedMovie()?.id;
+            options = this.cinema.screenings
+                .filter(screening => screening.date === this.elements.showDate.value && screening.movieId === selectedMovieId && screening.roomId === this.room.id)
+                .map(screening => [screening.time, formatShowTime(screening.time)]);
+        }
         const now = new Date();
-        this.elements.showTime.innerHTML = '<option value="" disabled selected>Select a showtime</option>';
+        this.elements.showTime.innerHTML = `<option value="" disabled selected>${this.cinema?.screenings?.length && !options.length ? 'No screening scheduled' : 'Select a showtime'}</option>`;
         options.filter(([time]) => !this.elements.showDate.value || new Date(`${this.elements.showDate.value}T${time}:00`) > now)
             .forEach(([time, label]) => {
                 const option = document.createElement('option');
@@ -141,18 +214,34 @@ class TheaterBooking {
     async generateSeatMap() {
         this.elements.seatMapSpinner.style.display = 'block';
         this.elements.seatMap.innerHTML = '';
-        const rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+        const rowCount = Math.max(1, Math.min(20, Number(this.room?.rows) || 10));
+        const columnCount = Math.max(1, Math.min(30, Number(this.room?.columns) || 10));
+        const rows = Array.from({ length: rowCount }, (_, index) => String.fromCharCode(65 + index));
+        const aisleAfter = Math.floor(columnCount / 2);
+        this.elements.seatMap.style.gridTemplateColumns = `28px repeat(${aisleAfter}, minmax(26px, 1fr)) 20px repeat(${columnCount - aisleAfter}, minmax(26px, 1fr))`;
 
         try {
-            for (let i = 0; i < 10; i++) {
+            const columnLabel = document.createElement('div');
+            columnLabel.setAttribute('aria-hidden', 'true');
+            this.elements.seatMap.appendChild(columnLabel);
+            for (let j = 1; j <= columnCount; j++) {
+                if (j === aisleAfter + 1) this.elements.seatMap.appendChild(document.createElement('div'));
+                const numberLabel = document.createElement('div');
+                numberLabel.classList.add('seat-number');
+                numberLabel.textContent = j;
+                numberLabel.setAttribute('aria-hidden', 'true');
+                this.elements.seatMap.appendChild(numberLabel);
+            }
+
+            for (let i = 0; i < rowCount; i++) {
                 const rowLabel = document.createElement('div');
                 rowLabel.classList.add('text-[var(--text-muted)]', 'text-sm', 'flex', 'items-center', 'justify-center');
                 rowLabel.textContent = rows[i];
                 rowLabel.setAttribute('aria-hidden', 'true');
                 this.elements.seatMap.appendChild(rowLabel);
 
-                for (let j = 0; j < 10; j++) {
-                    if (j === 5) {
+                for (let j = 0; j < columnCount; j++) {
+                    if (j === aisleAfter) {
                         const aisle = document.createElement('div');
                         aisle.classList.add('w-8');
                         this.elements.seatMap.appendChild(aisle);
@@ -162,8 +251,8 @@ class TheaterBooking {
                     seat.dataset.seatId = `${rows[i]}${j + 1}`;
                     seat.setAttribute('role', 'button');
                     seat.setAttribute('tabindex', '0');
-                    seat.setAttribute('aria-label', `Seat ${rows[i]}${j + 1}${rows[i] <= 'B' ? ' (Premium)' : ''}`);
-                    if (rows[i] <= 'B') {
+                    seat.setAttribute('aria-label', `Seat ${rows[i]}${j + 1}${i < Number(this.room?.premiumRows || 2) ? ' (Premium)' : ''}`);
+                    if (i < Number(this.room?.premiumRows || 2)) {
                         seat.classList.add('premium');
                     }
                     if (this.isSeatReserved(seat.dataset.seatId)) {
@@ -174,18 +263,6 @@ class TheaterBooking {
                     this.elements.seatMap.appendChild(seat);
                 }
 
-                if (i === 0) {
-                    for (let j = 1; j <= 10; j++) {
-                        if (j === 6) {
-                            this.elements.seatMap.appendChild(document.createElement('div'));
-                        }
-                        const numLabel = document.createElement('div');
-                        numLabel.classList.add('text-[var(--text-muted)]', 'text-sm', 'flex', 'items-center', 'justify-center');
-                        numLabel.textContent = j;
-                        numLabel.setAttribute('aria-hidden', 'true');
-                        this.elements.seatMap.appendChild(numLabel);
-                    }
-                }
             }
             this.updateBookingCount();
         } catch (error) {
@@ -197,10 +274,11 @@ class TheaterBooking {
     }
 
     isSeatReserved(seatId) {
-        const movie = this.elements.movieSelect.options[this.elements.movieSelect.selectedIndex]?.text.split(' - ')[0];
+        const movie = this.selectedMovieName();
         return this.bookings.some((booking, index) => 
             booking.seats.includes(seatId) && 
             booking.movie === movie && 
+            (booking.roomId || this.rooms[0]?.id) === this.room.id &&
             booking.date === this.elements.showDate.value && 
             booking.time === this.elements.showTime.value &&
             index !== this.editingBookingIndex
@@ -208,29 +286,26 @@ class TheaterBooking {
     }
 
     calculateTotal() {
-        const premiumSeats = this.selectedSeats.filter(seat => seat.startsWith('A') || seat.startsWith('B')).length;
+        const premiumSeats = this.selectedSeats.filter(seat => this.isPremiumSeat(seat)).length;
         const standardSeats = this.selectedSeats.length - premiumSeats;
         return (standardSeats * this.ticketPrice) + (premiumSeats * this.premiumPrice);
     }
 
     updateSummary() {
-        const premiumSeats = this.selectedSeats.filter(seat => seat.startsWith('A') || seat.startsWith('B')).length;
+        const premiumSeats = this.selectedSeats.filter(seat => this.isPremiumSeat(seat)).length;
         this.elements.count.textContent = this.selectedSeats.length;
         this.elements.premiumCount.textContent = premiumSeats;
-        this.elements.total.textContent = this.calculateTotal()
-            .toLocaleString('en-NG', { style: 'currency', currency: 'NGN' }).replace('NGN', '');
-        this.elements.pricePerSeat.textContent = this.ticketPrice
-            .toLocaleString('en-NG', { style: 'currency', currency: 'NGN' }).replace('NGN', '');
-        this.elements.pricePerPremiumSeat.textContent = this.premiumPrice
-            .toLocaleString('en-NG', { style: 'currency', currency: 'NGN' }).replace('NGN', '');
+        this.elements.total.textContent = this.formatCurrency(this.calculateTotal());
+        this.elements.pricePerSeat.textContent = this.formatCurrency(this.ticketPrice);
+        this.elements.pricePerPremiumSeat.textContent = this.formatCurrency(this.premiumPrice);
         this.elements.reserveButton.disabled = this.selectedSeats.length === 0 || !this.elements.showDate.value || !this.elements.showTime.value;
         this.elements.reserveButton.textContent = this.editingBookingIndex !== null ? 'Update demo booking' : 'Review booking';
     }
 
     updateBookingCount() {
-        const movie = this.elements.movieSelect.options[this.elements.movieSelect.selectedIndex]?.text.split(' - ')[0];
+        const movie = this.selectedMovieName();
         const currentBookings = this.bookings.filter((booking, index) => 
-            booking.movie === movie &&
+            booking.movie === movie && (booking.roomId || this.rooms[0]?.id) === this.room.id &&
             booking.date === this.elements.showDate.value &&
             booking.time === this.elements.showTime.value &&
             index !== this.editingBookingIndex
@@ -255,10 +330,11 @@ class TheaterBooking {
             bookingDiv.classList.add('border', 'border-gray-600', 'p-4', 'rounded-lg');
             bookingDiv.innerHTML = `
                 <p><strong>Movie:</strong> ${movie}</p>
+                <p><strong>Room:</strong> ${escapeHtml(this.rooms.find(room => room.id === booking.roomId)?.name || 'Main Screen')}</p>
                 <p><strong>Date:</strong> ${date}</p>
                 <p><strong>Time:</strong> ${time}</p>
                 <p><strong>Seats:</strong> ${seats}</p>
-                <p><strong>Total:</strong> ₦${booking.total.toLocaleString()}</p>
+                <p><strong>Total:</strong> ${escapeHtml(this.formatCurrency(booking.total))} ${escapeHtml(this.cinema?.currency || 'NGN')}</p>
                 <div class="flex gap-2 mt-2">
                     <button class="edit-booking bg-blue-500 text-[var(--text-light)] px-4 py-2 rounded-lg hover:bg-blue-400 transition duration-200 ${isEditable ? '' : 'opacity-50 cursor-not-allowed'}" data-index="${index}" aria-label="Edit booking for ${movie} on ${date}" ${isEditable ? '' : 'disabled'}>Edit</button>
                     <button class="delete-booking bg-red-500 text-[var(--text-light)] px-4 py-2 rounded-lg hover:bg-red-400 transition duration-200 ${isEditable ? '' : 'opacity-50 cursor-not-allowed'}" data-index="${index}" aria-label="Delete booking for ${movie} on ${date}" ${isEditable ? '' : 'disabled'}>Delete</button>
@@ -281,9 +357,11 @@ class TheaterBooking {
             return;
         }
         this.editingBookingIndex = index;
-        this.elements.movieSelect.value = this.getMoviePrice(booking.movie);
-        this.ticketPrice = +this.elements.movieSelect.value;
-        this.premiumPrice = Math.round(this.ticketPrice * 1.2);
+        const bookingMovieOption = [...this.elements.movieSelect.options].find(option => (option.dataset.title || option.text.split(' - ')[0]) === booking.movie);
+        if (bookingMovieOption) this.elements.movieSelect.value = bookingMovieOption.value;
+        const bookingRoomOption = [...this.elements.roomSelect.options].find(option => option.value === booking.roomId);
+        if (bookingRoomOption) { this.elements.roomSelect.value = bookingRoomOption.value; this.room = this.rooms.find(room => room.id === booking.roomId) || this.rooms[0]; }
+        this.updatePrices();
         this.elements.showDate.value = booking.date;
         this.populateShowTimes(booking.time);
         this.elements.showTime.value = booking.time;
@@ -294,7 +372,7 @@ class TheaterBooking {
             if (seat) {
                 seat.classList.remove('available');
                 seat.classList.add('selected');
-                seat.setAttribute('aria-label', `Seat ${seatId}${seatId.startsWith('A') || seatId.startsWith('B') ? ' (Premium) selected' : ' selected'}`);
+                seat.setAttribute('aria-label', `Seat ${seatId}${this.isPremiumSeat(seatId) ? ' (Premium) selected' : ' selected'}`);
             }
         });
         this.updateSummary();
@@ -308,7 +386,7 @@ class TheaterBooking {
             return;
         }
         this.bookings.splice(index, 1);
-        await localStorage.setItem('bookings', JSON.stringify(this.bookings));
+        await localStorage.setItem(this.bookingStorageKey, JSON.stringify(this.bookings));
         this.updateBookingHistory();
         this.generateSeatMap();
         this.updateBookingCount();
@@ -318,6 +396,7 @@ class TheaterBooking {
     }
 
     getMoviePrice(movieName) {
+        if (this.cinema) return Number(this.cinema.movies.find(movie => movie.title === movieName)?.price) || 1500;
         const movies = {
             'Avatar': 2000,
             'Dune: Part Two': 1800,
@@ -362,14 +441,13 @@ class TheaterBooking {
             this.showError('Please select a date and time!', true);
             return;
         }
-        const premiumSeats = this.selectedSeats.filter(seat => seat.startsWith('A') || seat.startsWith('B'));
-        this.elements.paymentMovie.textContent = this.elements.movieSelect.options[this.elements.movieSelect.selectedIndex].text.split(' - ')[0];
+        const premiumSeats = this.selectedSeats.filter(seat => this.isPremiumSeat(seat));
+        this.elements.paymentMovie.textContent = this.selectedMovieName();
         this.elements.paymentDate.textContent = this.elements.showDate.options[this.elements.showDate.selectedIndex].text;
         this.elements.paymentTime.textContent = this.elements.showTime.options[this.elements.showTime.selectedIndex].text;
-        this.elements.paymentSeats.textContent = this.selectedSeats.filter(seat => !seat.startsWith('A') && !seat.startsWith('B')).join(', ') || 'None';
+        this.elements.paymentSeats.textContent = this.selectedSeats.filter(seat => !this.isPremiumSeat(seat)).join(', ') || 'None';
         this.elements.paymentPremiumSeats.textContent = premiumSeats.join(', ') || 'None';
-        this.elements.paymentTotal.textContent = this.calculateTotal()
-            .toLocaleString('en-NG', { style: 'currency', currency: 'NGN' }).replace('NGN', '');
+        this.elements.paymentTotal.textContent = this.formatCurrency(this.calculateTotal());
         this.elements.paymentModal.style.display = 'flex';
         this.elements.cancelPayment.focus();
     }
@@ -381,13 +459,13 @@ class TheaterBooking {
 
     showReceiptModal(booking) {
         this.lastBooking = booking;
-        const premiumSeats = booking.seats.filter(seat => seat.startsWith('A') || seat.startsWith('B'));
+        const premiumSeats = booking.seats.filter(seat => this.isPremiumSeat(seat));
         this.elements.receiptMovie.textContent = booking.movie;
         this.elements.receiptDate.textContent = formatShowDate(booking.date);
         this.elements.receiptTime.textContent = formatShowTime(booking.time);
-        this.elements.receiptSeats.textContent = booking.seats.filter(seat => !seat.startsWith('A') && !seat.startsWith('B')).join(', ') || 'None';
+        this.elements.receiptSeats.textContent = booking.seats.filter(seat => !this.isPremiumSeat(seat)).join(', ') || 'None';
         this.elements.receiptPremiumSeats.textContent = premiumSeats.join(', ') || 'None';
-        this.elements.receiptTotal.textContent = booking.total.toLocaleString('en-NG', { style: 'currency', currency: 'NGN' }).replace('NGN', '');
+        this.elements.receiptTotal.textContent = this.formatCurrency(booking.total);
         this.elements.receiptModal.style.display = 'flex';
     }
 
@@ -423,8 +501,7 @@ class TheaterBooking {
     }
 
     handleMovieChange() {
-        this.ticketPrice = +this.elements.movieSelect.value || 1500;
-        this.premiumPrice = Math.round(this.ticketPrice * 1.2);
+        this.updatePrices();
         this.updateSummary();
         this.generateSeatMap();
     }
@@ -440,11 +517,11 @@ class TheaterBooking {
             const seatId = e.target.dataset.seatId;
             if (e.target.classList.contains('selected')) {
                 this.selectedSeats.push(seatId);
-                e.target.setAttribute('aria-label', `Seat ${seatId}${seatId.startsWith('A') || seatId.startsWith('B') ? ' (Premium) selected' : ' selected'}`);
+                e.target.setAttribute('aria-label', `Seat ${seatId}${this.isPremiumSeat(seatId) ? ' (Premium) selected' : ' selected'}`);
                 this.elements.seatAnnouncer.textContent = `Seat ${seatId} selected`;
             } else {
                 this.selectedSeats = this.selectedSeats.filter(id => id !== seatId);
-                e.target.setAttribute('aria-label', `Seat ${seatId}${seatId.startsWith('A') || seatId.startsWith('B') ? ' (Premium)' : ''}`);
+                e.target.setAttribute('aria-label', `Seat ${seatId}${this.isPremiumSeat(seatId) ? ' (Premium)' : ''}`);
                 this.elements.seatAnnouncer.textContent = `Seat ${seatId} deselected`;
             }
             this.updateSummary();
@@ -464,7 +541,7 @@ class TheaterBooking {
         
         doc.setFont("Helvetica", "bold");
         doc.setFontSize(20);
-        doc.text("Silverline Cinema Booking Summary", 20, 20);
+        doc.text(`${this.cinema?.name || 'Silverline Cinema'} Booking Summary`, 20, 20);
         
         doc.setFont("Helvetica", "normal");
         doc.setFontSize(12);
@@ -472,7 +549,7 @@ class TheaterBooking {
         doc.text(`Date: ${formatShowDate(booking.date)}`, 20, 50);
         doc.text(`Time: ${formatShowTime(booking.time)}`, 20, 60);
         doc.text(`Seats: ${booking.seats.join(', ')}`, 20, 70);
-        doc.text(`Total: ₦${booking.total.toLocaleString()}`, 20, 80);
+        doc.text(`Total: ${this.formatCurrency(booking.total)} ${this.cinema?.currency || 'NGN'}`, 20, 80);
         doc.text("Prototype only - not a paid ticket or seat reservation.", 20, 100);
         doc.text("No payment was collected by this demo.", 20, 110);
         
@@ -481,7 +558,7 @@ class TheaterBooking {
 
     downloadReceipt(booking) {
         const doc = this.generateReceipt(booking);
-        doc.save(`Silverline_Demo_Booking_${booking.date}.pdf`);
+        doc.save(`${(this.cinema?.slug || 'Silverline_Cinema')}_Demo_Booking_${booking.date}.pdf`);
     }
 
     async confirmPayment() {
@@ -491,7 +568,8 @@ class TheaterBooking {
         try {
             const wasEditing = this.editingBookingIndex !== null;
             const booking = {
-                movie: this.elements.movieSelect.options[this.elements.movieSelect.selectedIndex].text.split(' - ')[0],
+                movie: this.selectedMovieName(),
+                roomId: this.room.id,
                 date: this.elements.showDate.value,
                 time: this.elements.showTime.value,
                 seats: [...this.selectedSeats],
@@ -504,7 +582,7 @@ class TheaterBooking {
             }
 
             this.bookings.push(booking);
-            await localStorage.setItem('bookings', JSON.stringify(this.bookings));
+            await localStorage.setItem(this.bookingStorageKey, JSON.stringify(this.bookings));
             this.editingBookingIndex = null;
 
             this.selectedSeats.forEach(seatId => {
@@ -512,7 +590,7 @@ class TheaterBooking {
                 seat.classList.remove('selected');
                 seat.classList.add('reserved');
                 seat.setAttribute('aria-disabled', 'true');
-                seat.setAttribute('aria-label', `Seat ${seatId}${seatId.startsWith('A') || seatId.startsWith('B') ? ' (Premium) reserved' : ' reserved'}`);
+                seat.setAttribute('aria-label', `Seat ${seatId}${this.isPremiumSeat(seatId) ? ' (Premium) reserved' : ' reserved'}`);
             });
 
             this.selectedSeats = [];
@@ -551,7 +629,7 @@ class TheaterBooking {
             const seat = document.querySelector(`[data-seat-id="${seatId}"]`);
             seat.classList.remove('selected');
             seat.classList.add('available');
-            seat.setAttribute('aria-label', `Seat ${seatId}${seatId.startsWith('A') || seatId.startsWith('B') ? ' (Premium)' : ''}`);
+            seat.setAttribute('aria-label', `Seat ${seatId}${this.isPremiumSeat(seatId) ? ' (Premium)' : ''}`);
         });
         this.selectedSeats = [];
         this.editingBookingIndex = null;
