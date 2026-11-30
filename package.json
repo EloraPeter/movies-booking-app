@@ -1,0 +1,7 @@
+{
+  "name": "movies-booking-app",
+  "private": true,
+  "scripts": {
+    "test": "node main/booking.test.cjs"
+  }
+}
