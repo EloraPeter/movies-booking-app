@@ -4,12 +4,12 @@ A front-end movie ticket booking prototype made with HTML, CSS, and JavaScript.
 
 ## Choose a version
 
-The repository contains two versions:
+The repository contains two versions. The working, feature-rich page is [`main/index.html`](https://elorapeter.github.io/movies-booking-app/main/index.html); the root page is an earlier seat-map trial.
 
 - `main/index.html` — the richer Cinematic Theater experience with movie/showtime selection, standard and premium seats, a booking confirmation flow, and receipt download support.
 - `index.html` — the earlier, simpler seat-map prototype.
 
-Use `main/index.html` to explore the current feature-rich interface.
+Use `main/index.html` for the current app. It offers movie and showtime selection, a 30-day date list, keyboard-accessible standard and premium seats, a live fare summary, local booking history, editable future bookings, feedback, and downloadable sample receipts.
 
 ## Run locally
 
@@ -23,4 +23,8 @@ No build step is required. Open the chosen HTML file in a modern browser, or ser
 
 ## Current limitations
 
-Bookings are a browser-side demonstration; the app has no booking API, persistent seat inventory, real payment gateway, or server-side confirmation. Do not enter real payment card details. Any receipt produced by the page is a demonstration receipt, not proof of a paid booking.
+Bookings and feedback stay in browser storage on the current device. There is no booking API, shared seat inventory, payment gateway, or server-side confirmation. The prototype does not request card information. Downloaded receipts are sample summaries, not paid tickets or confirmed theater reservations.
+
+## Run checks
+
+Run `npm test` with Node.js to verify movie pricing and standard/premium ticket totals.

@@ -1,3 +1,19 @@
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+}
+
+function formatShowDate(value) {
+    if (!value) return '';
+    return new Intl.DateTimeFormat('en-NG', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+        .format(new Date(`${value}T12:00:00`));
+}
+
+function formatShowTime(value) {
+    if (!value) return '';
+    return new Intl.DateTimeFormat('en-NG', { hour: 'numeric', minute: '2-digit' })
+        .format(new Date(`2000-01-01T${value}:00`));
+}
+
 class TheaterBooking {
     constructor() {
         this.elements = {
@@ -22,9 +38,6 @@ class TheaterBooking {
             paymentPremiumSeats: document.getElementById('payment-premium-seats'),
             paymentTotal: document.getElementById('payment-total'),
             bookingCount: document.getElementById('booking-count'),
-            cardNumber: document.getElementById('card-number'),
-            expiryDate: document.getElementById('expiry-date'),
-            cvv: document.getElementById('cvv'),
             seatMapSpinner: document.getElementById('seat-map-spinner'),
             successToast: document.getElementById('success-toast'),
             errorToast: document.getElementById('error-toast'),
@@ -59,6 +72,7 @@ class TheaterBooking {
     }
 
     init() {
+        this.populateShowDates();
         this.ticketPrice = +this.elements.movieSelect.value || 1500;
         this.premiumPrice = Math.round(this.ticketPrice * 1.2);
         this.bindEvents();
@@ -69,21 +83,52 @@ class TheaterBooking {
     }
 
     bindEvents() {
-        this.elements.movieSelect.addEventListener('change', () => this.handleMovieChange());
-        this.elements.showDate.addEventListener('change', () => { this.generateSeatMap(); this.updateCountdown(); });
-        this.elements.showTime.addEventListener('change', () => { this.generateSeatMap(); this.updateCountdown(); });
+        this.elements.movieSelect.addEventListener('change', () => { this.clearSelection(); this.handleMovieChange(); });
+        this.elements.showDate.addEventListener('change', () => { this.clearSelection(); this.populateShowTimes(); this.generateSeatMap(); this.updateCountdown(); });
+        this.elements.showTime.addEventListener('change', () => { this.clearSelection(); this.generateSeatMap(); this.updateCountdown(); });
         this.elements.seatMap.addEventListener('click', (e) => this.handleSeatClick(e));
         this.elements.seatMap.addEventListener('keydown', (e) => this.handleSeatKeydown(e));
         this.elements.reserveButton.addEventListener('click', () => this.showPaymentModal());
         this.elements.backButton.addEventListener('click', () => this.clearSelection());
         this.elements.cancelPayment.addEventListener('click', () => this.hidePaymentModal());
         this.elements.confirmPayment.addEventListener('click', () => this.confirmPayment());
-        this.elements.cardNumber.addEventListener('input', (e) => this.formatCardNumber(e));
-        this.elements.expiryDate.addEventListener('input', (e) => this.formatExpiryDate(e));
         this.elements.closeReceipt.addEventListener('click', () => this.hideReceiptModal());
         this.elements.downloadReceiptButton.addEventListener('click', () => this.downloadReceipt(this.lastBooking));
         this.elements.skipFeedback.addEventListener('click', () => this.hideFeedbackModal());
         this.elements.submitFeedback.addEventListener('click', () => this.submitFeedback());
+    }
+
+    populateShowDates() {
+        const today = new Date();
+        this.elements.showDate.innerHTML = '<option value="" disabled selected>Select a date</option>';
+        for (let offset = 0; offset < 30; offset++) {
+            const date = new Date(today);
+            date.setDate(today.getDate() + offset);
+            const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = new Intl.DateTimeFormat('en-NG', { weekday: 'short', day: 'numeric', month: 'short' }).format(date);
+            this.elements.showDate.appendChild(option);
+        }
+        this.populateShowTimes();
+    }
+
+    populateShowTimes(selectedTime = '') {
+        const options = [
+            ['08:30', '8:30 am'], ['11:50', '11:50 am'], ['14:30', '2:30 pm'], ['18:30', '6:30 pm'], ['21:15', '9:15 pm']
+        ];
+        const now = new Date();
+        this.elements.showTime.innerHTML = '<option value="" disabled selected>Select a showtime</option>';
+        options.filter(([time]) => !this.elements.showDate.value || new Date(`${this.elements.showDate.value}T${time}:00`) > now)
+            .forEach(([time, label]) => {
+                const option = document.createElement('option');
+                option.value = time;
+                option.textContent = label;
+                this.elements.showTime.appendChild(option);
+            });
+        if (selectedTime && [...this.elements.showTime.options].some(option => option.value === selectedTime)) {
+            this.elements.showTime.value = selectedTime;
+        }
     }
 
     isEditable(booking) {
@@ -179,7 +224,7 @@ class TheaterBooking {
         this.elements.pricePerPremiumSeat.textContent = this.premiumPrice
             .toLocaleString('en-NG', { style: 'currency', currency: 'NGN' }).replace('NGN', '');
         this.elements.reserveButton.disabled = this.selectedSeats.length === 0 || !this.elements.showDate.value || !this.elements.showTime.value;
-        this.elements.reserveButton.textContent = this.editingBookingIndex !== null ? 'Update Booking' : 'Proceed to Payment';
+        this.elements.reserveButton.textContent = this.editingBookingIndex !== null ? 'Update demo booking' : 'Review booking';
     }
 
     updateBookingCount() {
@@ -202,18 +247,22 @@ class TheaterBooking {
         }
         this.bookings.forEach((booking, index) => {
             const isEditable = this.isEditable(booking);
+            const movie = escapeHtml(booking.movie);
+            const date = escapeHtml(formatShowDate(booking.date));
+            const time = escapeHtml(formatShowTime(booking.time));
+            const seats = escapeHtml(Array.isArray(booking.seats) ? booking.seats.join(', ') : '');
             const bookingDiv = document.createElement('div');
             bookingDiv.classList.add('border', 'border-gray-600', 'p-4', 'rounded-lg');
             bookingDiv.innerHTML = `
-                <p><strong>Movie:</strong> ${booking.movie}</p>
-                <p><strong>Date:</strong> ${booking.date}</p>
-                <p><strong>Time:</strong> ${booking.time}</p>
-                <p><strong>Seats:</strong> ${booking.seats.join(', ')}</p>
+                <p><strong>Movie:</strong> ${movie}</p>
+                <p><strong>Date:</strong> ${date}</p>
+                <p><strong>Time:</strong> ${time}</p>
+                <p><strong>Seats:</strong> ${seats}</p>
                 <p><strong>Total:</strong> ₦${booking.total.toLocaleString()}</p>
                 <div class="flex gap-2 mt-2">
-                    <button class="edit-booking bg-blue-500 text-[var(--text-light)] px-4 py-2 rounded-lg hover:bg-blue-400 transition duration-200 ${isEditable ? '' : 'opacity-50 cursor-not-allowed'}" data-index="${index}" aria-label="Edit booking for ${booking.movie} on ${booking.date}" ${isEditable ? '' : 'disabled'}>Edit</button>
-                    <button class="delete-booking bg-red-500 text-[var(--text-light)] px-4 py-2 rounded-lg hover:bg-red-400 transition duration-200 ${isEditable ? '' : 'opacity-50 cursor-not-allowed'}" data-index="${index}" aria-label="Delete booking for ${booking.movie} on ${booking.date}" ${isEditable ? '' : 'disabled'}>Delete</button>
-                    <button class="download-receipt bg-[var(--primary)] text-gray-900 px-4 py-2 rounded-lg hover:bg-[var(--primary-dark)] transition duration-200" data-index="${index}" aria-label="Download receipt for booking ${booking.movie} on ${booking.date}">Download Receipt</button>
+                    <button class="edit-booking bg-blue-500 text-[var(--text-light)] px-4 py-2 rounded-lg hover:bg-blue-400 transition duration-200 ${isEditable ? '' : 'opacity-50 cursor-not-allowed'}" data-index="${index}" aria-label="Edit booking for ${movie} on ${date}" ${isEditable ? '' : 'disabled'}>Edit</button>
+                    <button class="delete-booking bg-red-500 text-[var(--text-light)] px-4 py-2 rounded-lg hover:bg-red-400 transition duration-200 ${isEditable ? '' : 'opacity-50 cursor-not-allowed'}" data-index="${index}" aria-label="Delete booking for ${movie} on ${date}" ${isEditable ? '' : 'disabled'}>Delete</button>
+                    <button class="download-receipt bg-[var(--primary)] text-gray-900 px-4 py-2 rounded-lg hover:bg-[var(--primary-dark)] transition duration-200" data-index="${index}" aria-label="Download receipt for booking ${movie} on ${date}">Download Receipt</button>
                 </div>
             `;
             this.elements.bookingHistoryList.appendChild(bookingDiv);
@@ -236,6 +285,7 @@ class TheaterBooking {
         this.ticketPrice = +this.elements.movieSelect.value;
         this.premiumPrice = Math.round(this.ticketPrice * 1.2);
         this.elements.showDate.value = booking.date;
+        this.populateShowTimes(booking.time);
         this.elements.showTime.value = booking.time;
         this.selectedSeats = [...booking.seats];
         this.generateSeatMap();
@@ -269,13 +319,13 @@ class TheaterBooking {
 
     getMoviePrice(movieName) {
         const movies = {
-            'Avatar': 1500,
-            'Aquaman': 1200,
-            'Moana': 1300,
-            'Gifted': 1000,
-            'The Good Doctor': 1400,
-            'Prison Break': 1100,
-            'Now You See Me': 1250
+            'Avatar': 2000,
+            'Dune: Part Two': 1800,
+            'Moana 2': 1600,
+            'Inside Out 2': 1500,
+            'Gifted': 1200,
+            'Black Panther': 1550,
+            'Now You See Me': 1300
         };
         return movies[movieName] || 1500;
     }
@@ -314,31 +364,27 @@ class TheaterBooking {
         }
         const premiumSeats = this.selectedSeats.filter(seat => seat.startsWith('A') || seat.startsWith('B'));
         this.elements.paymentMovie.textContent = this.elements.movieSelect.options[this.elements.movieSelect.selectedIndex].text.split(' - ')[0];
-        this.elements.paymentDate.textContent = this.elements.showDate.value;
+        this.elements.paymentDate.textContent = this.elements.showDate.options[this.elements.showDate.selectedIndex].text;
         this.elements.paymentTime.textContent = this.elements.showTime.options[this.elements.showTime.selectedIndex].text;
         this.elements.paymentSeats.textContent = this.selectedSeats.filter(seat => !seat.startsWith('A') && !seat.startsWith('B')).join(', ') || 'None';
         this.elements.paymentPremiumSeats.textContent = premiumSeats.join(', ') || 'None';
         this.elements.paymentTotal.textContent = this.calculateTotal()
             .toLocaleString('en-NG', { style: 'currency', currency: 'NGN' }).replace('NGN', '');
         this.elements.paymentModal.style.display = 'flex';
-        this.elements.cardNumber.focus();
+        this.elements.cancelPayment.focus();
     }
 
     hidePaymentModal() {
         this.elements.paymentModal.style.display = 'none';
-        this.elements.cardNumber.value = '';
-        this.elements.expiryDate.value = '';
-        this.elements.cvv.value = '';
-        document.querySelectorAll('.error-message').forEach(el => el.classList.add('hidden'));
-        document.querySelectorAll('input').forEach(el => el.classList.remove('input-error'));
+        this.elements.reserveButton.focus();
     }
 
     showReceiptModal(booking) {
         this.lastBooking = booking;
         const premiumSeats = booking.seats.filter(seat => seat.startsWith('A') || seat.startsWith('B'));
         this.elements.receiptMovie.textContent = booking.movie;
-        this.elements.receiptDate.textContent = booking.date;
-        this.elements.receiptTime.textContent = booking.time;
+        this.elements.receiptDate.textContent = formatShowDate(booking.date);
+        this.elements.receiptTime.textContent = formatShowTime(booking.time);
         this.elements.receiptSeats.textContent = booking.seats.filter(seat => !seat.startsWith('A') && !seat.startsWith('B')).join(', ') || 'None';
         this.elements.receiptPremiumSeats.textContent = premiumSeats.join(', ') || 'None';
         this.elements.receiptTotal.textContent = booking.total.toLocaleString('en-NG', { style: 'currency', currency: 'NGN' }).replace('NGN', '');
@@ -364,42 +410,6 @@ class TheaterBooking {
         document.querySelectorAll('.error-message').forEach(el => el.classList.add('hidden'));
     }
 
-    validatePayment() {
-        let isValid = true;
-        const cardNumber = this.elements.cardNumber.value.replace(/\s/g, '');
-        const expiryDate = this.elements.expiryDate.value;
-        const cvv = this.elements.cvv.value;
-
-        if (!/^\d{16}$/.test(cardNumber)) {
-            this.elements.cardNumber.classList.add('input-error');
-            this.elements.cardNumber.nextElementSibling.classList.remove('hidden');
-            isValid = false;
-        } else {
-            this.elements.cardNumber.classList.remove('input-error');
-            this.elements.cardNumber.nextElementSibling.classList.add('hidden');
-        }
-
-        if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(expiryDate)) {
-            this.elements.expiryDate.classList.add('input-error');
-            this.elements.expiryDate.nextElementSibling.classList.remove('hidden');
-            isValid = false;
-        } else {
-            this.elements.expiryDate.classList.remove('input-error');
-            this.elements.expiryDate.nextElementSibling.classList.add('hidden');
-        }
-
-        if (!/^\d{3}$/.test(cvv)) {
-            this.elements.cvv.classList.add('input-error');
-            this.elements.cvv.nextElementSibling.classList.remove('hidden');
-            isValid = false;
-        } else {
-            this.elements.cvv.classList.remove('input-error');
-            this.elements.cvv.nextElementSibling.classList.add('hidden');
-        }
-
-        return isValid;
-    }
-
     validateFeedback() {
         const rating = this.elements.feedbackRating.value;
         if (!rating || rating < 1 || rating > 5) {
@@ -412,20 +422,6 @@ class TheaterBooking {
         return true;
     }
 
-    formatCardNumber(e) {
-        let value = e.target.value.replace(/\D/g, '');
-        value = value.match(/.{1,4}/g)?.join(' ') || value;
-        e.target.value = value;
-    }
-
-    formatExpiryDate(e) {
-        let value = e.target.value.replace(/\D/g, '');
-        if (value.length >= 2) {
-            value = value.slice(0, 2) + '/' + value.slice(2);
-        }
-        e.target.value = value;
-    }
-
     handleMovieChange() {
         this.ticketPrice = +this.elements.movieSelect.value || 1500;
         this.premiumPrice = Math.round(this.ticketPrice * 1.2);
@@ -435,6 +431,10 @@ class TheaterBooking {
 
     handleSeatClick(e) {
         if (e.target.classList.contains('seat') && !e.target.classList.contains('reserved')) {
+            if (!this.elements.showDate.value || !this.elements.showTime.value) {
+                this.showError('Choose a date and showtime before selecting seats.', false);
+                return;
+            }
             e.target.classList.toggle('selected');
             e.target.classList.toggle('available');
             const seatId = e.target.dataset.seatId;
@@ -464,32 +464,32 @@ class TheaterBooking {
         
         doc.setFont("Helvetica", "bold");
         doc.setFontSize(20);
-        doc.text("Cinematic Theater Receipt", 20, 20);
+        doc.text("Silverline Cinema Booking Summary", 20, 20);
         
         doc.setFont("Helvetica", "normal");
         doc.setFontSize(12);
         doc.text(`Movie: ${booking.movie}`, 20, 40);
-        doc.text(`Date: ${booking.date}`, 20, 50);
-        doc.text(`Time: ${booking.time}`, 20, 60);
+        doc.text(`Date: ${formatShowDate(booking.date)}`, 20, 50);
+        doc.text(`Time: ${formatShowTime(booking.time)}`, 20, 60);
         doc.text(`Seats: ${booking.seats.join(', ')}`, 20, 70);
         doc.text(`Total: ₦${booking.total.toLocaleString()}`, 20, 80);
-        doc.text("Please bring this receipt to the theater for entry.", 20, 100);
-        doc.text("Thank you for booking with Cinematic Theater!", 20, 110);
+        doc.text("Prototype only - not a paid ticket or seat reservation.", 20, 100);
+        doc.text("No payment was collected by this demo.", 20, 110);
         
         return doc;
     }
 
     downloadReceipt(booking) {
         const doc = this.generateReceipt(booking);
-        doc.save(`Cinematic_Theater_Receipt_${booking.movie}_${booking.date}.pdf`);
+        doc.save(`Silverline_Demo_Booking_${booking.date}.pdf`);
     }
 
     async confirmPayment() {
-        if (!this.validatePayment()) return;
         this.elements.confirmPayment.disabled = true;
         this.elements.confirmPayment.innerHTML = '<span class="loading-spinner inline-block"></span> Processing...';
 
         try {
+            const wasEditing = this.editingBookingIndex !== null;
             const booking = {
                 movie: this.elements.movieSelect.options[this.elements.movieSelect.selectedIndex].text.split(' - ')[0],
                 date: this.elements.showDate.value,
@@ -499,13 +499,13 @@ class TheaterBooking {
                 timestamp: new Date().toISOString()
             };
 
-            if (this.editingBookingIndex !== null) {
+            if (wasEditing) {
                 this.bookings.splice(this.editingBookingIndex, 1);
-                this.editingBookingIndex = null;
             }
 
             this.bookings.push(booking);
             await localStorage.setItem('bookings', JSON.stringify(this.bookings));
+            this.editingBookingIndex = null;
 
             this.selectedSeats.forEach(seatId => {
                 const seat = document.querySelector(`[data-seat-id="${seatId}"]`);
@@ -521,15 +521,15 @@ class TheaterBooking {
             this.updateBookingHistory();
             this.hidePaymentModal();
 
-            this.showSuccess(`Booking ${this.editingBookingIndex !== null ? 'updated' : 'confirmed'} for ${booking.movie}.`, true);
+            this.showSuccess(`Demo booking ${wasEditing ? 'updated' : 'saved'} for ${booking.movie}.`, true);
             this.showReceiptModal(booking);
-            this.elements.seatAnnouncer.textContent = `Booking for ${booking.movie} on ${booking.date} ${this.editingBookingIndex !== null ? 'updated' : 'confirmed'}`;
+            this.elements.seatAnnouncer.textContent = `Demo booking for ${booking.movie} on ${booking.date} ${wasEditing ? 'updated' : 'saved'}`;
         } catch (error) {
             console.error('Error confirming payment:', error);
             this.showError('Failed to process booking. Please try again.', true);
         } finally {
             this.elements.confirmPayment.disabled = false;
-            this.elements.confirmPayment.innerHTML = 'Confirm Payment';
+            this.elements.confirmPayment.innerHTML = 'Confirm demo booking';
         }
     }
 
