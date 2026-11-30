@@ -4,9 +4,16 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, 'script.js'), 'utf8');
-const context = { document: { addEventListener: () => {}, createElement: () => ({}) }, console, Date, Intl, setInterval, clearInterval };
+const adminPage = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
+const adminScript = fs.readFileSync(path.join(__dirname, 'admin.js'), 'utf8');
+const tenantData = { cinemas: [{ id: 'first', name: 'First' }, { id: 'second', name: 'Second' }] };
+const context = { document: { addEventListener: () => {}, createElement: () => ({}) }, console, Date, Intl, URLSearchParams, location: { search: '?cinema=second' }, localStorage: { getItem: () => JSON.stringify(tenantData) }, setInterval, clearInterval };
 vm.createContext(context);
-vm.runInContext(`${source}\nglobalThis.TheaterBookingTest = TheaterBooking; globalThis.formatShowDateTest = formatShowDate;`, context);
+vm.runInContext(`${source}\nglobalThis.TheaterBookingTest = TheaterBooking; globalThis.formatShowDateTest = formatShowDate; globalThis.readCinemaWorkspaceTest = readCinemaWorkspace;`, context);
+assert.equal(context.readCinemaWorkspaceTest().name, 'Second');
+assert.match(adminPage, /Cinema admin · preview|role-toggle/);
+assert.match(adminPage, /Viewing rooms/);
+assert.match(adminScript, /cinema-platform-prototype-v1/);
 
 const prototype = context.TheaterBookingTest.prototype;
 assert.equal(prototype.getMoviePrice.call({}, 'Avatar'), 2000);
@@ -17,7 +24,11 @@ const booking = Object.create(context.TheaterBookingTest.prototype);
 booking.selectedSeats = ['A1', 'B2', 'C4'];
 booking.ticketPrice = 1500;
 booking.premiumPrice = 1800;
+booking.room = { premiumRows: 2 };
 assert.equal(booking.calculateTotal(), 5100);
+assert.equal(prototype.isPremiumSeat.call(booking, 'B2'), true);
+assert.equal(prototype.isPremiumSeat.call(booking, 'C4'), false);
+assert.equal(prototype.isPremiumSeat.call({ room: { premiumRows: 4 } }, 'D8'), true);
 
 class FakeSelect {
     constructor() { this.options = []; this.value = ''; }

@@ -11,6 +11,12 @@ The repository contains two versions. The working, feature-rich page is [`main/i
 
 Use `main/index.html` for the current app. It offers movie and showtime selection, a 30-day date list, keyboard-accessible standard and premium seats, a live fare summary, local booking history, editable future bookings, feedback, and downloadable sample receipts.
 
+## Cinema management preview
+
+Open [`main/admin.html`](main/admin.html) to preview a multi-cinema workspace. In this browser-only prototype, the super-admin preview can create venue workspaces and each workspace can customize its name, currency and accent, add/remove movies, set screening-room capacities and seat prices, and draft dated screenings. Movies and room layouts feed into the matching booking preview through the `cinema` query parameter, and each cinema's sample bookings are stored separately on this device.
+
+The admin preview has no login or server authorization; role labels are visual only and all state is editable in browser storage. It is suitable for product demonstrations, not real operations. A sellable hosted version needs server-side authentication and tenant roles, shared database storage, booking concurrency controls, and a payment provider integration.
+
 ## Run locally
 
 No build step is required. Open the chosen HTML file in a modern browser, or serve the repository with a static file server. The feature-rich version loads Tailwind CSS, Poppins, and jsPDF from CDNs, so those external resources require an internet connection.
